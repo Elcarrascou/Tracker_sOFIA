@@ -1,0 +1,358 @@
+@import 'tailwindcss';
+
+/*
+ * Paleta de Claro Chile. Regla de la casa: el rojo lleno marca dónde se escribe.
+ * Todo lo demás es neutro, para que ese lugar se encuentre sin buscarlo.
+ */
+@theme {
+  --color-*: initial;
+  --color-white: #fff;
+  --color-rojo: oklch(0.575 0.213 29.6);
+  --color-rojo-fuerte: oklch(0.503 0.188 29.6);
+  --color-rojo-hondo: oklch(0.448 0.166 29.7);
+  --color-rojo-suave: oklch(0.963 0.018 25);
+  --color-tinta: oklch(0.233 0.003 17.4);
+  --color-tinta-2: oklch(0.402 0 0);
+  --color-tinta-3: oklch(0.482 0 0);
+  --color-borde: oklch(0.65 0 0);
+  --color-linea: oklch(0.891 0 0);
+  --color-linea-2: oklch(0.931 0 0);
+  --color-fondo: oklch(0.967 0 0);
+  --color-realce: oklch(0.978 0 0);
+  --color-verde: oklch(0.5 0.115 162);
+
+  --font-sans: var(--fuente), ui-sans-serif, system-ui, sans-serif;
+
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.375rem;
+  --text-lg: 1.0625rem;
+  --text-lg--line-height: 1.5rem;
+  --text-xl: 1.3125rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.625rem;
+  --text-2xl--line-height: 2rem;
+
+  --radius-chico: 0.375rem;
+  --radius-medio: 0.625rem;
+  --radius-grande: 0.875rem;
+
+  --shadow-panel: 0 0 8px oklch(0.233 0.003 17.4 / 0.18);
+  --shadow-aviso: 0 2px 8px oklch(0.233 0.003 17.4 / 0.28);
+
+  --ease-salida: cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-subir: subir 220ms var(--ease-salida);
+  --animate-entrar: entrar 220ms var(--ease-salida);
+  --animate-latir: latir 1.4s ease-in-out infinite;
+
+  @keyframes subir {
+    from {
+      transform: translateY(12px);
+      opacity: 0;
+    }
+  }
+  @keyframes entrar {
+    from {
+      transform: translateX(16px);
+      opacity: 0;
+    }
+  }
+  @keyframes latir {
+    50% {
+      opacity: 0.5;
+    }
+  }
+}
+
+:root {
+  --z-franja: 10;
+  --z-barra: 20;
+  --z-panel: 30;
+  --z-hoja: 40;
+  --z-aviso: 50;
+  --barra: calc(3.75rem + env(safe-area-inset-bottom));
+  color-scheme: light;
+}
+
+@layer base {
+  html {
+    background: var(--color-white);
+    color: var(--color-tinta);
+    font-size: 100%;
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 8rem;
+  }
+
+  body {
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  button,
+  select,
+  summary,
+  [type='date'] {
+    cursor: pointer;
+  }
+
+  :disabled {
+    cursor: not-allowed;
+  }
+
+  ::placeholder {
+    color: var(--color-tinta-3);
+    opacity: 1;
+  }
+
+  ::selection {
+    background: oklch(0.88 0.06 27);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-tinta);
+    outline-offset: 2px;
+  }
+
+  dialog {
+    margin: auto;
+    color: inherit;
+  }
+
+  dialog::backdrop {
+    background: oklch(0.233 0.003 17.4 / 0.45);
+  }
+
+  /* iPhone agranda la página al enfocar un campo con letra menor a 16 px. */
+  @media (pointer: coarse) {
+    input,
+    textarea,
+    select {
+      font-size: max(1rem, 1em);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 1ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 1ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  .boton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    min-height: 2.5rem;
+    padding: 0.375rem 0.875rem;
+    border-radius: var(--radius-chico);
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background-color 150ms var(--ease-salida);
+  }
+
+  .boton-rojo {
+    background: var(--color-rojo);
+    color: var(--color-white);
+    &:hover:not(:disabled) {
+      background: var(--color-rojo-fuerte);
+    }
+    &:active:not(:disabled) {
+      background: var(--color-rojo-hondo);
+    }
+    &:disabled {
+      background: var(--color-linea-2);
+      color: var(--color-tinta-3);
+    }
+  }
+
+  .boton-suave {
+    background: var(--color-linea-2);
+    color: var(--color-tinta);
+    &:hover:not(:disabled) {
+      background: var(--color-linea);
+    }
+    &:disabled {
+      color: var(--color-tinta-3);
+    }
+  }
+
+  .boton-texto {
+    color: var(--color-tinta-2);
+    &:hover:not(:disabled) {
+      background: var(--color-linea-2);
+      color: var(--color-tinta);
+    }
+  }
+
+  .icono {
+    display: inline-grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    flex: none;
+    border-radius: var(--radius-chico);
+    color: var(--color-tinta-2);
+    transition: background-color 150ms var(--ease-salida);
+    &:hover:not(:disabled) {
+      background: var(--color-linea-2);
+      color: var(--color-tinta);
+    }
+    &:disabled {
+      opacity: 0.35;
+    }
+    @media (pointer: coarse) {
+      width: 2.75rem;
+      height: 2.75rem;
+    }
+  }
+
+  .campo {
+    width: 100%;
+    min-height: 2.5rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--color-borde);
+    border-radius: var(--radius-chico);
+    background: var(--color-white);
+    &:hover:not(:disabled) {
+      border-color: var(--color-tinta-3);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--color-tinta);
+      outline-offset: -1px;
+    }
+    &[aria-invalid='true'] {
+      border-color: var(--color-rojo-fuerte);
+    }
+    &:disabled {
+      background: var(--color-fondo);
+      color: var(--color-tinta-3);
+    }
+  }
+
+  /* Etiqueta que es a la vez un control: el <select> o la fecha va encima, invisible. */
+  .chip {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    max-width: 100%;
+    min-height: 2rem;
+    padding: 0.25rem 0.625rem;
+    border-radius: 999px;
+    background: var(--color-linea-2);
+    color: var(--color-tinta);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+    font-weight: 500;
+    transition: background-color 150ms var(--ease-salida);
+    &:hover {
+      background: var(--color-linea);
+    }
+    &:has(:focus-visible) {
+      outline: 2px solid var(--color-tinta);
+      outline-offset: 2px;
+    }
+    &[data-vacio='true'] {
+      background: var(--color-white);
+      box-shadow: inset 0 0 0 1px var(--color-linea);
+      color: var(--color-tinta-2);
+    }
+    > select,
+    > [type='date'] {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      appearance: none;
+      outline: none;
+    }
+    > [type='date']::-webkit-calendar-picker-indicator {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      cursor: pointer;
+    }
+    @media (pointer: coarse) {
+      min-height: 2.5rem;
+      padding-inline: 0.75rem;
+    }
+  }
+
+  .enlace {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: var(--color-borde);
+    &:hover {
+      text-decoration-color: currentColor;
+    }
+  }
+}
+
+@layer components {
+  .casilla {
+    appearance: none;
+    display: grid;
+    place-items: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin: 0;
+    border: 1.5px solid var(--color-tinta-3);
+    border-radius: 6px;
+    background: var(--color-white);
+    cursor: pointer;
+    transition:
+      background-color 150ms var(--ease-salida),
+      border-color 150ms var(--ease-salida);
+    &::after {
+      content: '';
+      width: 0.375rem;
+      height: 0.6875rem;
+      margin-top: -2px;
+      border: solid var(--color-white);
+      border-width: 0 2px 2px 0;
+      opacity: 0;
+      transform: rotate(45deg) scale(0.6);
+      transition:
+        opacity 120ms var(--ease-salida),
+        transform 180ms var(--ease-salida);
+    }
+    &:hover {
+      border-color: var(--color-tinta);
+    }
+    &:checked {
+      border-color: var(--color-verde);
+      background: var(--color-verde);
+      &::after {
+        opacity: 1;
+        transform: rotate(45deg);
+      }
+    }
+    @media (forced-colors: active) {
+      appearance: auto;
+      &::after {
+        content: none;
+      }
+    }
+  }
+}

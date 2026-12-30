@@ -1,0 +1,30 @@
+# dependencies
+node_modules/
+
+# builds
+.next/
+out/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# secrets
+.env*
+!.env.example
+*.pem
+
+# vercel
+.vercel
+
+# logs and OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# local tooling, not app code
+/.agents/
+/.claude/skills/
+/.claude/settings.local.json
+/skills-lock.json
