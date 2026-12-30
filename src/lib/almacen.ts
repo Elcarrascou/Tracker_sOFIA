@@ -3,7 +3,8 @@
 import type { RealtimeChannel, RealtimePostgresChangesPayload } from '@supabase/supabase-js';
 import { useSyncExternalStore } from 'react';
 import { hoyIso } from './fechas';
-import { sb } from './supabase';
+import { entrarCon } from './acceso';
+import { llamarUsuarios, sb } from './supabase';
 import type { Comentario, Maestras, NombreMaestra, Persona, Tarea } from './tipos';
 
 export type Fase = 'cargando' | 'listo' | 'sin_sesion' | 'sin_acceso' | 'error';
@@ -614,6 +615,16 @@ async function restaurarTareas(ids: string[], guardadas: Tarea[]) {
 export type Resultado = { ok: true; id: string } | { ok: false; error: string };
 
 const CON_INICIAL: NombreMaestra[] = ['estados', 'prioridades', 'tipos'];
+
+/** Crea la cuenta de una persona, o le cambia el usuario o la clave. */
+export async function guardarCuenta(personaId: string, usuario: string, clave?: string): Promise<Resultado> {
+  const r = await llamarUsuarios({ persona_id: personaId, usuario, ...(clave ? { clave } : {}) });
+  if (!r.usuario) return { ok: false, error: r.error ?? 'No se pudo guardar la cuenta. Prueba de nuevo.' };
+  // Cambiar la clave cierra las sesiones de esa persona. Si es la propia, se vuelve a entrar con la nueva.
+  if (clave && personaId === estado.yo?.id) await entrarCon(r.usuario, clave);
+  await releerMaestra('personas');
+  return { ok: true, id: personaId };
+}
 
 export async function guardarMaestra<T extends NombreMaestra>(tabla: T, id: string | null, valores: Partial<Maestras[T][number]>): Promise<Resultado> {
   const fila: Record<string, unknown> = valores;

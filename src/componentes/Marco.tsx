@@ -11,6 +11,7 @@ import {
   Search,
   Settings,
   Sun,
+  Users,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -118,9 +119,15 @@ const PRINCIPALES: { href: string; texto: string; Icono: LucideIcon }[] = [
   { href: '/ajustes', texto: 'Ajustes', Icono: Settings },
 ];
 
+/** Solo para quienes administran. */
+const USUARIOS = { href: '/ajustes/personas', texto: 'Usuarios', Icono: Users };
+
 function Lateral({ e }: { e: Estado }) {
   const ruta = usePathname();
   const pendientes = porClasificar(e.tareas).length;
+  const destinos = e.yo?.rol === 'admin' ? [...PRINCIPALES, USUARIOS] : PRINCIPALES;
+  // Un destino más preciso le gana al que lo contiene: Usuarios vive dentro de Ajustes.
+  const actual = destinos.filter((d) => enRuta(ruta, d.href)).sort((a, b) => b.href.length - a.href.length)[0]?.href;
   const avance = avances(e.tareas, e.antiguas, e.hoy);
   const grupos = proyectosPorCategoria(
     e.proyectos.filter((p) => p.activo),
@@ -133,9 +140,9 @@ function Lateral({ e }: { e: Estado }) {
         <span className="text-sm text-tinta-3">Productos TV</span>
       </Link>
       <nav aria-label="Principal" className="px-2.5">
-        {PRINCIPALES.map(({ href, texto, Icono }) => {
+        {destinos.map(({ href, texto, Icono }) => {
           // Un proyecto abierto ya se marca en la lista de abajo.
-          const aqui = href === '/proyectos' ? ruta === href : enRuta(ruta, href);
+          const aqui = href === '/proyectos' ? ruta === href : href === actual;
           return (
             <Link
               key={href}
@@ -307,7 +314,7 @@ function SinAcceso() {
   return (
     <main className="mx-auto max-w-md px-5 py-16">
       <h1 className="text-xl font-bold">Tu cuenta no está en el equipo</h1>
-      <p className="mt-2 text-tinta-2">Pide a quien administra el portal que te envíe un enlace de invitación nuevo.</p>
+      <p className="mt-2 text-tinta-2">Pide a quien administra el portal que revise tu usuario.</p>
       <button type="button" className="boton boton-suave mt-5" onClick={() => void salir()}>
         Salir
       </button>

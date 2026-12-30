@@ -12,6 +12,8 @@ export interface Persona extends Base {
   color: string;
   rol: 'admin' | 'miembro';
   user_id: string | null;
+  /** Con lo que entra; lo escribe la función `usuarios`. */
+  usuario: string | null;
 }
 
 export interface EstadoTarea extends Base {

@@ -12,6 +12,25 @@ export function sb(): SupabaseClient {
   }));
 }
 
+async function llamar<T extends { error?: string }>(funcion: string, cuerpo: object, sesion?: string): Promise<T> {
+  try {
+    const r = await fetch(`${URL_BASE}/functions/v1/${funcion}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        apikey: LLAVE,
+        ...(sesion && { authorization: `Bearer ${sesion}` }),
+      },
+      body: JSON.stringify(cuerpo),
+    });
+    const datos = (await r.json()) as T;
+    if (!r.ok) return { error: datos.error ?? 'No se pudo completar. Inténtalo de nuevo.' } as T;
+    return datos;
+  } catch {
+    return { error: 'Sin conexión. Revisa tu internet e inténtalo de nuevo.' } as T;
+  }
+}
+
 export interface RespuestaInvitacion {
   nombre?: string;
   tiene_cuenta?: boolean;
@@ -19,17 +38,10 @@ export interface RespuestaInvitacion {
 }
 
 /** Función `unirse`: revisa una invitación o la canjea por una cuenta. */
-export async function llamarUnirse(cuerpo: Record<string, string>): Promise<RespuestaInvitacion> {
-  try {
-    const r = await fetch(`${URL_BASE}/functions/v1/unirse`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', apikey: LLAVE },
-      body: JSON.stringify(cuerpo),
-    });
-    const datos = (await r.json()) as RespuestaInvitacion;
-    if (!r.ok) return { error: datos.error ?? 'No se pudo completar. Inténtalo de nuevo.' };
-    return datos;
-  } catch {
-    return { error: 'Sin conexión. Revisa tu internet e inténtalo de nuevo.' };
-  }
+export const llamarUnirse = (cuerpo: Record<string, string>) => llamar<RespuestaInvitacion>('unirse', cuerpo);
+
+/** Función `usuarios`: crea la cuenta de una persona o le cambia el usuario o la clave. Solo para quien administra. */
+export async function llamarUsuarios(cuerpo: { persona_id: string; usuario: string; clave?: string }) {
+  const { data } = await sb().auth.getSession();
+  return llamar<{ usuario?: string; error?: string }>('usuarios', cuerpo, data.session?.access_token);
 }

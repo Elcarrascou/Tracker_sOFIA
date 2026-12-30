@@ -5,6 +5,15 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import { BOTON_PUERTA, CampoPuerta, ErrorPuerta, Puerta } from '@/componentes/Puerta';
 import { entrarCon } from '@/lib/acceso';
+import {
+  CLAVE_MINIMA,
+  claveValida,
+  normalizarUsuario,
+  PROBLEMA_CLAVE,
+  PROBLEMA_USUARIO,
+  sugerirUsuario,
+  usuarioValido,
+} from '@/lib/cuenta';
 import { llamarUnirse } from '@/lib/supabase';
 
 type Revision =
@@ -15,7 +24,7 @@ type Revision =
 export function Unirse() {
   const router = useRouter();
   const [revision, setRevision] = useState<Revision>({ fase: 'revisando' });
-  const [correo, setCorreo] = useState('');
+  const [usuario, setUsuario] = useState('');
   const [clave, setClave] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [ocupada, setOcupada] = useState(false);
@@ -32,6 +41,8 @@ export function Unirse() {
       setRevision({ fase: 'revisando' });
       const r = await llamarUnirse({ codigo });
       if (!vigente) return;
+      // A quien ya tenía cuenta no se le propone otro usuario: lo cambiaría sin darse cuenta.
+      if (r.nombre && !r.tiene_cuenta) setUsuario(sugerirUsuario(r.nombre));
       setRevision(
         r.error || !r.nombre
           ? { fase: 'mala', error: r.error ?? 'No se pudo revisar la invitación.' }
@@ -50,18 +61,18 @@ export function Unirse() {
   const enviar = async (ev: FormEvent) => {
     ev.preventDefault();
     if (revision.fase !== 'buena') return;
-    if (!correo.trim()) return setError('Escribe tu correo.');
-    if (clave.length < 8) return setError('La clave necesita al menos 8 caracteres.');
+    if (!usuarioValido(normalizarUsuario(usuario))) return setError(`Revisa el usuario. ${PROBLEMA_USUARIO}`);
+    if (!claveValida(clave)) return setError(PROBLEMA_CLAVE);
     setOcupada(true);
     setError(null);
-    const r = await llamarUnirse({ codigo: revision.codigo, accion: 'entrar', correo, clave });
+    const r = await llamarUnirse({ codigo: revision.codigo, accion: 'entrar', usuario, clave });
     if (r.error) {
       setError(r.error);
       setOcupada(false);
       return;
     }
     // La invitación ya se usó: si la entrada automática falla, la cuenta igual quedó lista.
-    router.replace((await entrarCon(correo, clave)) ? '/entrar' : '/');
+    router.replace((await entrarCon(usuario, clave)) ? '/entrar' : '/');
   };
 
   if (revision.fase === 'revisando') {
@@ -95,18 +106,18 @@ export function Unirse() {
     >
       <form onSubmit={(ev) => void enviar(ev)} noValidate className="mt-5 flex flex-col gap-4">
         <CampoPuerta
-          etiqueta="Correo"
-          tipo="email"
+          etiqueta="Usuario"
+          tipo="text"
           autoComplete="username"
-          ayuda="Con este correo vas a entrar siempre."
-          valor={correo}
-          alCambiar={setCorreo}
+          ayuda="Con este usuario vas a entrar siempre."
+          valor={usuario}
+          alCambiar={setUsuario}
         />
         <CampoPuerta
           etiqueta="Clave"
           tipo="password"
           autoComplete="new-password"
-          ayuda="8 caracteres o más. No repitas la de tu correo."
+          ayuda={`${CLAVE_MINIMA} caracteres o más. Que no sea tu nombre ni números seguidos.`}
           valor={clave}
           alCambiar={setClave}
         />

@@ -7,7 +7,8 @@ const HOY = '2026-12-30';
 const base = { orden: 0, activo: true };
 
 const persona = (id: string, nombre: string, apodos: string[] = []): Persona => ({
-  ...base, id, nombre, apodos, color: '#00818f', rol: 'miembro', user_id: null,
+  ...base, id, nombre, apodos, color: '#00818f', rol: 'miembro', usuario: null,
+  user_id: null,
 });
 const proyecto = (id: string, nombre: string, palabras_clave: string[] = [], lider_id: string | null = null): Proyecto => ({
   ...base, id, nombre, palabras_clave, lider_id, descripcion: '', categoria_id: null, fecha_inicio: null, fecha_fin: null,

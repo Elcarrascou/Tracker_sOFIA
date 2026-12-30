@@ -34,7 +34,7 @@ export function CampoPuerta({
   ayuda?: string;
   valor: string;
   alCambiar: (valor: string) => void;
-  tipo: 'email' | 'password';
+  tipo: 'text' | 'password';
   autoComplete: string;
 }) {
   const id = useId();
@@ -62,7 +62,6 @@ export function CampoPuerta({
         id={id}
         className="mt-1.5 min-h-12 w-full rounded-medio bg-white px-3 text-lg text-tinta"
         type={esClave && visible ? 'text' : tipo}
-        inputMode={tipo === 'email' ? 'email' : undefined}
         autoCapitalize="none"
         spellCheck={false}
         autoComplete={autoComplete}

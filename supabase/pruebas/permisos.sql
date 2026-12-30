@@ -21,6 +21,9 @@ begin
 end $$;
 grant execute on all functions in schema pg_temp to public;
 
+-- Base sin tareas: las que haya en local vuelven al deshacer la transacción.
+delete from public.tareas;
+
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'admin@prueba.test'),
   ('00000000-0000-0000-0000-0000000000b1', 'miembro@prueba.test'),
@@ -41,9 +44,10 @@ set local role anon;
 select pg_temp.falla('select * from public.tareas', 'permission denied');
 select pg_temp.falla('select * from public.tareas_vigentes', 'permission denied');
 select pg_temp.falla('select * from public.personas', 'permission denied');
-select pg_temp.falla('select public.crear_invitacion(gen_random_uuid())', 'permission denied');
 select pg_temp.falla('select * from public.revisar_invitacion(''x'')', 'permission denied');
-select pg_temp.falla('select public.canjear_invitacion(''x'', gen_random_uuid())', 'permission denied');
+select pg_temp.falla('select public.canjear_invitacion(''x'', gen_random_uuid(), ''x'')', 'permission denied');
+select pg_temp.falla('select * from public.revisar_cuenta(gen_random_uuid(), gen_random_uuid(), ''x'', ''x'')', 'permission denied');
+select pg_temp.falla('select public.vincular_cuenta(gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), ''x'')', 'permission denied');
 select pg_temp.falla('select * from privado.invitaciones', 'permission denied');
 select pg_temp.ok(true, 'sin sesión no se lee ni se ejecuta nada');
 
@@ -54,7 +58,6 @@ select pg_temp.ok((select count(*) from public.personas) = 0 and (select count(*
   and (select count(*) from public.proyectos) = 0, 'alguien ajeno al equipo no ve nada');
 select pg_temp.falla('insert into public.tareas (titulo) values (''x'')', 'row-level security');
 select pg_temp.falla('insert into public.proyectos (nombre) values (''x'')', 'row-level security');
-select pg_temp.falla('select public.crear_invitacion(''00000000-0000-0000-0000-00000000aaaa'')', 'administradora');
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}', true) is null as _ \gset
 select pg_temp.ok((select count(*) from public.personas) = 0, 'alguien desactivado pierde el acceso');
 
@@ -76,8 +79,8 @@ select pg_temp.falla('insert into public.tareas (titulo, padre_id) values (''x''
 
 update public.tareas set proyecto_id = '00000000-0000-0000-0000-000000000002' where id = '00000000-0000-0000-0000-0000000000f1';
 select pg_temp.ok((select count(*) from public.tareas where proyecto_id = '00000000-0000-0000-0000-000000000002') = 3, 'mover la tarea mueve sus subtareas');
-select pg_temp.ok((select count(*) from public.actividad where campo = 'proyecto') = 1
-  and (select valor_anterior || '>' || valor_nuevo from public.actividad where campo = 'proyecto') = 'Prueba proyecto uno>Prueba proyecto dos', 'el cambio queda registrado una vez');
+select pg_temp.ok((select count(*) from public.actividad where campo = 'proyecto' and tarea_id::text like '00000000-0000-0000-0000-0000000000f%') = 1
+  and (select valor_anterior || '>' || valor_nuevo from public.actividad where campo = 'proyecto' and tarea_id::text like '00000000-0000-0000-0000-0000000000f%') = 'Prueba proyecto uno>Prueba proyecto dos', 'el cambio queda registrado una vez');
 
 update public.tareas set estado_id = (select id from public.estados where tipo = 'terminada' limit 1) where id = '00000000-0000-0000-0000-0000000000f2';
 select pg_temp.ok((select completada_en is not null from public.tareas where id = '00000000-0000-0000-0000-0000000000f2'), 'terminar pone fecha de término');
@@ -99,12 +102,14 @@ select pg_temp.ok((select comentarios from public.tareas_vigentes where id = '00
 update public.personas set rol = 'admin' where id = '00000000-0000-0000-0000-00000000bbbb';
 select pg_temp.ok((select rol from public.personas where id = '00000000-0000-0000-0000-00000000bbbb') = 'miembro', 'un miembro no se vuelve administrador');
 select pg_temp.falla('update public.personas set user_id = null', 'permission denied');
-select pg_temp.falla('select public.crear_invitacion(''00000000-0000-0000-0000-00000000aaaa'')', 'administradora');
+select pg_temp.falla('update public.personas set usuario = ''otro''', 'permission denied');
+select pg_temp.falla('select * from public.revisar_cuenta(''00000000-0000-0000-0000-0000000000a1'', ''00000000-0000-0000-0000-00000000aaaa'', ''x'', ''x'')', 'permission denied');
+select pg_temp.falla('select public.vincular_cuenta(''00000000-0000-0000-0000-0000000000a1'', ''00000000-0000-0000-0000-00000000aaaa'', ''00000000-0000-0000-0000-0000000000b1'', ''x'')', 'permission denied');
 select pg_temp.falla('select privado.emitir_invitacion(''00000000-0000-0000-0000-00000000aaaa'', null)', 'permission denied');
 select pg_temp.falla('select * from public.revisar_invitacion(''x'')', 'permission denied');
 select pg_temp.falla('insert into public.actividad (tarea_id, campo) values (''00000000-0000-0000-0000-0000000000f1'', ''x'')', 'permission denied');
 insert into public.categorias (nombre) values ('Prueba agrupación nueva');
-select pg_temp.ok(true, 'un miembro crea agrupaciones, pero no toca equipo, invitaciones ni historial');
+select pg_temp.ok(true, 'un miembro crea agrupaciones, pero no toca equipo, cuentas ni historial');
 
 -- Mantenedores
 update public.estados set es_inicial = true where nombre = 'En curso';
@@ -122,19 +127,33 @@ select pg_temp.ok((select count(*) from public.comentarios) = 1, 'todo el equipo
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}', true) is null as _ \gset
 update public.comentarios set texto = 'cambiado';
 select pg_temp.ok((select texto from public.comentarios) = 'Hola', 'nadie edita comentarios ajenos');
-select pg_temp.falla('update public.personas set rol = ''miembro'' where id = ''00000000-0000-0000-0000-00000000aaaa''', 'al menos una persona administradora');
-insert into public.personas (id, nombre) values ('00000000-0000-0000-0000-00000000eeee', 'Prueba nueva');
-select public.crear_invitacion('00000000-0000-0000-0000-00000000eeee') as viejo \gset
-select public.crear_invitacion('00000000-0000-0000-0000-00000000eeee') as codigo \gset
+select pg_temp.falla('update public.personas set rol = ''miembro'' where id = ''00000000-0000-0000-0000-00000000aaaa''', 'al menos una persona que administre');
+insert into public.personas (id, nombre, rol) values ('00000000-0000-0000-0000-00000000eeee', 'Prueba nueva', 'admin');
+select pg_temp.falla('update public.personas set rol = ''miembro'' where id = ''00000000-0000-0000-0000-00000000aaaa''', 'tenga cuenta');
+select pg_temp.ok(true, 'no se puede dejar el portal sin alguien que administre y pueda entrar');
+select pg_temp.falla('update public.personas set usuario = ''otro''', 'permission denied');
+select pg_temp.falla('insert into public.personas (nombre, usuario) values (''Prueba x'', ''otro'')', 'permission denied');
+select pg_temp.ok(true, 'ni quien administra escribe usuarios directo en la tabla');
+update public.personas set rol = 'miembro' where id = '00000000-0000-0000-0000-00000000eeee';
+reset role;
+select privado.emitir_invitacion('00000000-0000-0000-0000-00000000eeee', null) as viejo \gset
+select privado.emitir_invitacion('00000000-0000-0000-0000-00000000eeee', null) as codigo \gset
 
--- Función Edge
+-- Funciones Edge
 set local role service_role;
 select set_config('request.jwt.claims', '{"role":"service_role"}', true) is null as _ \gset
 select pg_temp.ok((select count(*) from public.revisar_invitacion(:'viejo')) = 0, 'una invitación nueva anula la anterior');
 select pg_temp.ok((select nombre = 'Prueba nueva' and not correo_ocupado from public.revisar_invitacion(:'codigo', 'AJENO@prueba.test')), 'la invitación reconoce a su persona');
 select pg_temp.ok((select correo_ocupado from public.revisar_invitacion(:'codigo', 'miembro@prueba.test')), 'detecta un correo que ya usa otra persona');
-select pg_temp.ok(public.canjear_invitacion(:'codigo', '00000000-0000-0000-0000-0000000000c1'), 'la invitación se canjea');
-select pg_temp.ok(not public.canjear_invitacion(:'codigo', '00000000-0000-0000-0000-0000000000c1'), 'y no sirve dos veces');
+select pg_temp.ok(public.canjear_invitacion(:'codigo', '00000000-0000-0000-0000-0000000000c1', 'nueva'), 'la invitación se canjea');
+select pg_temp.ok(not public.canjear_invitacion(:'codigo', '00000000-0000-0000-0000-0000000000c1', 'nueva'), 'y no sirve dos veces');
+select pg_temp.falla('select * from public.revisar_cuenta(''00000000-0000-0000-0000-0000000000b1'', ''00000000-0000-0000-0000-00000000bbbb'', ''x'', ''x'')', 'administradora');
+select pg_temp.falla('select * from public.revisar_cuenta(''00000000-0000-0000-0000-0000000000d1'', ''00000000-0000-0000-0000-00000000bbbb'', ''x'', ''x'')', 'administradora');
+select pg_temp.falla('select public.vincular_cuenta(''00000000-0000-0000-0000-0000000000b1'', ''00000000-0000-0000-0000-00000000bbbb'', ''00000000-0000-0000-0000-0000000000b1'', ''x'')', 'administradora');
+select pg_temp.ok(true, 'solo quien administra, y sigue activo, configura cuentas');
+select pg_temp.ok((select ocupado from public.revisar_cuenta('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000bbbb', 'nueva', 'nadie@prueba.test')), 'detecta un usuario tomado');
+select pg_temp.falla('select public.vincular_cuenta(''00000000-0000-0000-0000-0000000000a1'', ''00000000-0000-0000-0000-00000000bbbb'', ''00000000-0000-0000-0000-0000000000b1'', ''Con Espacio'')', 'personas_usuario_formato');
+select pg_temp.ok(public.vincular_cuenta('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000bbbb', '00000000-0000-0000-0000-0000000000b1', 'miembro.uno'), 'quien administra define el usuario');
 
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000c1","role":"authenticated"}', true) is null as _ \gset

@@ -8,7 +8,7 @@ import { sb } from '@/lib/supabase';
 
 export function Entrar() {
   const router = useRouter();
-  const [correo, setCorreo] = useState('');
+  const [usuario, setUsuario] = useState('');
   const [clave, setClave] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [ocupada, setOcupada] = useState(false);
@@ -24,10 +24,10 @@ export function Entrar() {
 
   const enviar = async (ev: FormEvent) => {
     ev.preventDefault();
-    if (!correo.trim() || !clave) return setError('Escribe tu correo y tu clave.');
+    if (!usuario.trim() || !clave) return setError('Escribe tu usuario y tu clave.');
     setOcupada(true);
     setError(null);
-    const problema = await entrarCon(correo, clave);
+    const problema = await entrarCon(usuario, clave);
     if (!problema) return router.replace('/');
     setError(problema);
     setOcupada(false);
@@ -36,7 +36,7 @@ export function Entrar() {
   return (
     <Puerta titulo="Entra con tu cuenta">
       <form onSubmit={(ev) => void enviar(ev)} noValidate className="mt-5 flex flex-col gap-4">
-        <CampoPuerta etiqueta="Correo" tipo="email" autoComplete="username" valor={correo} alCambiar={setCorreo} />
+        <CampoPuerta etiqueta="Usuario" tipo="text" autoComplete="username" valor={usuario} alCambiar={setUsuario} />
         <CampoPuerta
           etiqueta="Clave"
           tipo="password"
@@ -50,7 +50,7 @@ export function Entrar() {
         </button>
       </form>
       <p className="mt-5 text-sm text-pretty">
-        ¿No tienes cuenta u olvidaste tu clave? Pide un link a quien administra el portal.
+        ¿No tienes usuario u olvidaste tu clave? Pídelos a quien administra el portal.
       </p>
     </Puerta>
   );

@@ -4,11 +4,27 @@ import { ArrowDown, ArrowUp, Pencil, Plus } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Avatar, Punto } from '@/componentes/Chips';
 import { Campo, Claves, colorLibre, Paleta } from '@/componentes/Campos';
-import { Invitacion } from '@/componentes/Invitacion';
+import { CamposDeCuenta } from '@/componentes/Cuenta';
 import { Seccion, Vacio } from '@/componentes/Tareas';
 import { Titulo } from '@/componentes/Titulo';
-import { avisar, eliminarMaestra, guardarMaestra, reordenarMaestra, useAlmacen, type Estado } from '@/lib/almacen';
+import {
+  avisar,
+  eliminarMaestra,
+  guardarCuenta,
+  guardarMaestra,
+  reordenarMaestra,
+  useAlmacen,
+  type Estado,
+} from '@/lib/almacen';
 import { sugerirClaves } from '@/lib/clasificador';
+import {
+  claveValida,
+  normalizarUsuario,
+  PROBLEMA_CLAVE,
+  PROBLEMA_USUARIO,
+  sugerirUsuario,
+  usuarioValido,
+} from '@/lib/cuenta';
 import type { Contraparte, EstadoTarea, Persona, Tarea, TipoTarea } from '@/lib/tipos';
 
 export type TablaMaestra = 'categorias' | 'contrapartes' | 'tipos' | 'estados' | 'prioridades' | 'personas';
@@ -77,10 +93,10 @@ export const MAESTRAS: Record<TablaMaestra, Definicion> = {
     conInicial: true,
   },
   personas: {
-    titulo: 'Equipo',
-    uno: 'persona',
-    nueva: 'Agregar persona',
-    bajada: 'Quiénes pueden entrar y recibir tareas. Cada persona entra con un link de invitación.',
+    titulo: 'Usuarios',
+    uno: 'usuario',
+    nueva: 'Crear usuario',
+    bajada: 'Quiénes entran al portal y reciben tareas. Aquí se definen su usuario, su clave y sus permisos.',
     largo: 60,
     conColor: true,
     conInicial: false,
@@ -118,7 +134,7 @@ interface Fila {
   tipo?: EstadoTarea['tipo'];
   ambito?: Contraparte['ambito'];
   rol?: Persona['rol'];
-  user_id?: string | null;
+  usuario?: string | null;
 }
 
 const EN_TAREA: Partial<Record<TablaMaestra, keyof Tarea>> = {
@@ -208,8 +224,8 @@ export function Mantenedor({ tabla }: { tabla: TablaMaestra }) {
     const datos = [
       tabla === 'estados' && TIPOS_DE_ESTADO.find((t) => t.id === f.tipo)?.nombre,
       tabla === 'contrapartes' && AMBITOS.find((a) => a.id === f.ambito)?.nombre,
+      tabla === 'personas' && (f.usuario ? `Entra como ${f.usuario}` : 'Sin cuenta'),
       tabla === 'personas' && f.rol === 'admin' && 'Administra',
-      tabla === 'personas' && !f.user_id && 'Todavía no entra',
       f.es_inicial && 'Para tareas nuevas',
       textoDeUso(tabla, uso.get(f.id) ?? 0),
     ].filter(Boolean);
@@ -335,6 +351,16 @@ function Muestra({ tabla, fila }: { tabla: TablaMaestra; fila: Fila }) {
   return null;
 }
 
+/** Deja en el portapapeles lo que hay que entregarle a la persona para que entre. */
+async function copiarDatos(usuario: string, clave: string) {
+  try {
+    await navigator.clipboard.writeText(`Al día: ${location.origin}/entrar\nUsuario: ${usuario}\nClave: ${clave}`);
+    avisar('Datos copiados');
+  } catch {
+    avisar('No se pudieron copiar los datos.', { tono: 'error' });
+  }
+}
+
 /** Formulario en la misma lista para crear o corregir una fila. */
 function Ficha({
   tabla,
@@ -351,6 +377,7 @@ function Ficha({
   alCerrar: () => void;
 }) {
   const def = MAESTRAS[tabla];
+  const { yo } = useAlmacen();
   const [nombre, setNombre] = useState(fila?.nombre ?? '');
   const [color, setColor] = useState(() => fila?.color ?? colorLibre(filas.map((f) => f.color ?? '')));
   const [claves, setClaves] = useState<readonly string[]>(fila?.palabras_clave ?? fila?.apodos ?? []);
@@ -359,11 +386,21 @@ function Ficha({
   const [ambito, setAmbito] = useState<Contraparte['ambito']>(fila?.ambito ?? 'interna');
   const [rol, setRol] = useState<Persona['rol']>(fila?.rol ?? 'miembro');
   const [inicial, setInicial] = useState(fila?.es_inicial ?? false);
+  /** Mientras nadie lo escriba, el usuario sale del nombre. */
+  const [usuarioEscrito, setUsuarioEscrito] = useState<string | null>(fila?.usuario ?? null);
+  /** Sin valor mientras se conserva la clave que ya tiene. */
+  const [clave, setClave] = useState<string | null>(fila?.usuario ? null : '');
+  /** La persona ya quedó en el equipo y falló su cuenta: el siguiente intento no la duplica. */
+  const [creada, setCreada] = useState<string | null>(null);
   const [falta, setFalta] = useState<string | null>(null);
+  const [faltaUsuario, setFaltaUsuario] = useState<string | null>(null);
+  const [faltaClave, setFaltaClave] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ocupada, setOcupada] = useState(false);
   const [confirmar, setConfirmar] = useState(false);
   const entrada = useRef<HTMLInputElement>(null);
+  const entradaUsuario = useRef<HTMLInputElement>(null);
+  const entradaClave = useRef<HTMLInputElement>(null);
   const cancelarBorrado = useRef<HTMLButtonElement>(null);
 
   useEffect(() => entrada.current?.focus(), []);
@@ -374,6 +411,36 @@ function Ficha({
   // En una contraparte nueva, el propio nombre ya sirve para reconocerla.
   const propuestas = tabla === 'contrapartes' && !clavesTocadas ? sugerirClaves(nombre) : claves;
 
+  const tomados = tabla === 'personas' ? filas.flatMap((f) => (f.usuario && f.id !== fila?.id ? [f.usuario] : [])) : [];
+  const usuario = usuarioEscrito ?? sugerirUsuario(nombre, tomados);
+
+  /** Revisa usuario y clave. Entrega lo que hay que guardar, nada si no cambian, o false si falta algo. */
+  const revisarCuenta = (): { usuario: string; clave?: string } | null | false => {
+    const final = normalizarUsuario(usuario);
+    // A quien ya está en el equipo se le puede corregir el nombre o el color sin crearle una cuenta.
+    if (fila && !fila.usuario && !clave && usuarioEscrito === null) return null;
+    const problemaUsuario = !usuarioValido(final)
+      ? PROBLEMA_USUARIO
+      : tomados.includes(final)
+        ? 'Ese usuario ya es de otra persona. Elige otro.'
+        : null;
+    const problemaClave =
+      clave === null || claveValida(clave)
+        ? null
+        : clave
+          ? PROBLEMA_CLAVE
+          : fila?.usuario
+            ? 'Escribe la clave nueva o conserva la actual.'
+            : 'Escribe una clave o usa una sugerida.';
+    setFaltaUsuario(problemaUsuario);
+    setFaltaClave(problemaClave);
+    if (problemaUsuario) entradaUsuario.current?.focus();
+    else if (problemaClave) entradaClave.current?.focus();
+    if (problemaUsuario || problemaClave) return false;
+    if (clave === null && final === fila?.usuario) return null;
+    return { usuario: final, ...(clave ? { clave } : {}) };
+  };
+
   const guardar = async (ev: FormEvent) => {
     ev.preventDefault();
     const limpio = nombre.trim().replace(/\s+/g, ' ');
@@ -382,6 +449,8 @@ function Ficha({
       entrada.current?.focus();
       return;
     }
+    const cuenta = tabla === 'personas' ? revisarCuenta() : null;
+    if (cuenta === false) return;
     const valores: Partial<Persona & EstadoTarea & TipoTarea & Contraparte> = { nombre: limpio };
     if (def.conColor) valores.color = color;
     if (def.claves) valores.palabras_clave = [...propuestas];
@@ -392,13 +461,35 @@ function Ficha({
     if (tabla === 'estados') valores.tipo = tipo;
     if (tabla === 'contrapartes') valores.ambito = ambito;
     if (def.conInicial && inicial && !fila?.es_inicial) valores.es_inicial = true;
-    if (!fila) valores.orden = Math.max(0, ...filas.map((f) => f.orden)) + 10;
+    const id = fila?.id ?? creada;
+    if (!id) valores.orden = Math.max(0, ...filas.map((f) => f.orden)) + 10;
     setOcupada(true);
     setError(null);
-    const r = await guardarMaestra(tabla, fila?.id ?? null, valores);
+    const r = await guardarMaestra(tabla, id, valores);
+    if (!r.ok) {
+      setOcupada(false);
+      return setError(r.error);
+    }
+    if (cuenta) {
+      const c = await guardarCuenta(r.id, cuenta.usuario, cuenta.clave);
+      if (!c.ok) {
+        setOcupada(false);
+        if (!fila) setCreada(r.id);
+        return setError(fila?.usuario ? c.error : `${limpio} está en el equipo, pero todavía sin cuenta. ${c.error}`);
+      }
+      avisarCuenta(limpio, cuenta);
+    }
     setOcupada(false);
-    if (r.ok) alCerrar();
-    else setError(r.error);
+    alCerrar();
+  };
+
+  const avisarCuenta = (de: string, cuenta: { usuario: string; clave?: string }) => {
+    const { usuario: con, clave: nueva } = cuenta;
+    if (!nueva) return avisar(`${de} ahora entra como ${con}`);
+    if (fila && fila.id === yo?.id) return avisar('Tu clave cambió. En tus otros equipos tendrás que entrar de nuevo.');
+    avisar(fila?.usuario ? `${de} tiene una clave nueva` : `${de} ya puede entrar como ${con}`, {
+      accion: { texto: 'Copiar datos', hacer: () => void copiarDatos(con, nueva) },
+    });
   };
 
   const archivar = async () => {
@@ -454,6 +545,26 @@ function Ficha({
         )}
       </Campo>
 
+      {tabla === 'personas' && (
+        <CamposDeCuenta
+          nombre={nombre}
+          situacion={fila?.usuario ? 'con_cuenta' : fila ? 'sin_cuenta' : 'nueva'}
+          usuario={usuario}
+          alCambiarUsuario={(v) => {
+            setUsuarioEscrito(v);
+            setFaltaUsuario(null);
+          }}
+          problemaUsuario={faltaUsuario}
+          entradaUsuario={entradaUsuario}
+          clave={clave}
+          alCambiarClave={(v) => {
+            setClave(v);
+            setFaltaClave(null);
+          }}
+          problemaClave={faltaClave}
+          entradaClave={entradaClave}
+        />
+      )}
       {tabla === 'estados' && (
         <Elegir etiqueta="Qué significa" valor={tipo} opciones={TIPOS_DE_ESTADO} alCambiar={setTipo} />
       )}
@@ -466,7 +577,7 @@ function Ficha({
           valor={rol}
           opciones={ROLES}
           alCambiar={setRol}
-          nota={rol === 'admin' ? 'Además de anotar y ordenar, puede invitar y cambiar el equipo.' : undefined}
+          nota={rol === 'admin' ? 'Además de anotar y ordenar, puede crear usuarios y cambiar sus claves.' : undefined}
         />
       )}
       {def.conColor && <Paleta valor={color} alCambiar={setColor} />}
@@ -505,7 +616,6 @@ function Ficha({
             Usar en las tareas nuevas
           </label>
         ))}
-      {tabla === 'personas' && fila && <Invitacion persona={fila as unknown as Persona} />}
 
       {error && (
         <p role="alert" className="text-sm font-medium text-rojo-fuerte">
@@ -526,7 +636,7 @@ function Ficha({
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           <button type="submit" className="boton boton-rojo" disabled={ocupada}>
-            {ocupada ? 'Guardando…' : fila ? 'Guardar cambios' : 'Agregar'}
+            {ocupada ? 'Guardando…' : fila ? 'Guardar cambios' : tabla === 'personas' ? def.nueva : 'Agregar'}
           </button>
           <button type="button" className="boton boton-texto" onClick={alCerrar}>
             Cancelar
@@ -538,7 +648,11 @@ function Ficha({
                 className="boton boton-texto"
                 disabled={ocupada}
                 onClick={() => void archivar()}
-                title="Deja de ofrecerse, y lo que ya la usa la conserva"
+                title={
+                  tabla === 'personas'
+                    ? 'Deja de poder entrar, y lo que tiene a su cargo se conserva'
+                    : 'Deja de ofrecerse, y lo que ya la usa la conserva'
+                }
               >
                 Archivar
               </button>

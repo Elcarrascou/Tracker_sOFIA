@@ -10,7 +10,7 @@
     "test": "vitest run",
     "db:local": "npx supabase start -x studio,imgproxy,vector,logflare,mailpit,storage-api,supavisor,postgres-meta",
     "db:reset": "npx supabase db reset",
-    "db:pruebas": "docker exec -i supabase_db_tracker-sofia psql -U postgres -d postgres -q -t < supabase/pruebas/permisos.sql && node supabase/pruebas/unirse.mjs"
+    "db:pruebas": "docker exec -i supabase_db_tracker-sofia psql -U postgres -d postgres -q -t < supabase/pruebas/permisos.sql && node supabase/pruebas/unirse.mjs && node supabase/pruebas/usuarios.mjs"
   },
   "engines": {
     "node": ">=22"
